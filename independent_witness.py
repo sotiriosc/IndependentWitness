@@ -1,17 +1,20 @@
-"""Capture and verify a synthetic witness baseline and compare later snapshots."""
+"""Capture, verify, compare, and reconstruct a synthetic witness baseline."""
 
 import argparse
 from collections import Counter
 from contextlib import closing
+import ctypes
 from dataclasses import asdict, dataclass, astuple
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
 import sys
-from typing import Callable
+from tempfile import TemporaryDirectory
+from typing import Callable, Iterable
 
 
 FORMAT_VERSION = 1
@@ -99,19 +102,20 @@ def fixture_records() -> dict[str, bytes]:
     }
 
 
+def write_ledger(path: Path, records: Iterable[bytes]) -> None:
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("BEGIN")
+        db.execute(
+            "CREATE TABLE records (row_id INTEGER PRIMARY KEY, record_bytes BLOB NOT NULL)"
+        )
+        db.executemany("INSERT INTO records (record_bytes) VALUES (?)", ((raw,) for raw in records))
+
+
 def generate_fixtures(directory: Path) -> None:
     records = fixture_records()
     directory.mkdir()
     for ledger_id in LEDGER_IDS:
-        with closing(sqlite3.connect(directory / f"{ledger_id}.sqlite")) as db, db:
-            db.execute("BEGIN")
-            db.execute(
-                "CREATE TABLE records (row_id INTEGER PRIMARY KEY, record_bytes BLOB NOT NULL)"
-            )
-            db.executemany(
-                "INSERT INTO records (record_bytes) VALUES (?)",
-                ((raw,) for raw in records.values()),
-            )
+        write_ledger(directory / f"{ledger_id}.sqlite", records.values())
 
 
 @dataclass(frozen=True)
@@ -354,6 +358,71 @@ def compare(directory: Path, witness_path: Path, checkpoint: Checkpoint) -> dict
     return {"ledgers": ledgers, "findings": findings}
 
 
+def publish_directory(staged: Path, destination: Path) -> None:
+    # Linux rename without replacement also rejects an empty directory created during staging.
+    libc = ctypes.CDLL(None, use_errno=True)
+    try:
+        rename = libc.renameat2
+    except AttributeError as exc:
+        raise OSError("atomic reconstruction publication requires Linux renameat2") from exc
+    rename.argtypes = (
+        ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint,
+    )
+    rename.restype = ctypes.c_int
+    at_fdcwd = -100
+    rename_noreplace = 1
+    if rename(at_fdcwd, os.fsencode(staged), at_fdcwd, os.fsencode(destination), rename_noreplace):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), destination)
+
+
+def reconstruct(witness_path: Path, checkpoint: Checkpoint, destination: Path) -> None:
+    observations = verify(witness_path, checkpoint)
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"output destination already exists: {destination}")
+
+    ledgers = {ledger_id: [] for ledger_id in LEDGER_IDS}
+    for observation in observations:
+        if observation.ledger_id not in ledgers:
+            raise ValueError(f"unexpected witness ledger: {observation.ledger_id!r}")
+        ledgers[observation.ledger_id].append(observation)
+    records_per_ledger = checkpoint.entry_count // len(ledgers)
+    if any(len(records) != records_per_ledger for records in ledgers.values()):
+        raise ValueError(f"expected {records_per_ledger} verified records in each ledger")
+
+    manifest = {"checkpoint": asdict(checkpoint), "ledgers": []}
+    with TemporaryDirectory(prefix=".independent-witness-", dir=destination.parent) as temporary:
+        staged = Path(temporary)
+        for ledger_id, records in ledgers.items():
+            path = staged / f"{ledger_id}.sqlite"
+            originals = [observation.record_bytes for observation in records]
+            write_ledger(path, originals)
+            with closing(read_only(path)) as db:
+                recovered = [raw for (raw,) in db.execute(
+                    "SELECT record_bytes FROM records ORDER BY row_id"
+                )]
+            if recovered != originals:
+                raise ValueError(f"reconstructed {path.name} does not match the verified observations")
+
+            manifest["ledgers"].append({
+                "ledger_id": ledger_id,
+                "database": path.name,
+                "record_count": len(records),
+                "records": [
+                    {
+                        "transaction_id": observation.transaction_id,
+                        "witness_sequence": observation.sequence,
+                        "source_timestamp": observation.source_timestamp,
+                        "capture_timestamp": observation.capture_timestamp,
+                        "record_sha256": sha256(observation.record_bytes).hexdigest(),
+                    }
+                    for observation in records
+                ],
+            })
+        (staged / "manifest.json").write_bytes(canonical_json(manifest) + b"\n")
+        publish_directory(staged, destination)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -371,6 +440,10 @@ def main() -> int:
     compare_parser.add_argument("source_directory", type=Path)
     compare_parser.add_argument("witness_database", type=Path)
     compare_parser.add_argument("checkpoint", type=Path)
+    reconstruct_parser = commands.add_parser("reconstruct", help="recover ledgers from a verified witness")
+    reconstruct_parser.add_argument("witness_database", type=Path)
+    reconstruct_parser.add_argument("checkpoint", type=Path)
+    reconstruct_parser.add_argument("output_directory", type=Path)
     args = parser.parse_args()
 
     try:
@@ -385,6 +458,10 @@ def main() -> int:
             checkpoint = Checkpoint.read(args.checkpoint)
             report = compare(args.source_directory, args.witness_database, checkpoint)
             print(canonical_json(report).decode("utf-8"))
+        elif args.command == "reconstruct":
+            checkpoint = Checkpoint.read(args.checkpoint)
+            reconstruct(args.witness_database, checkpoint, args.output_directory)
+            print(f"Reconstructed {checkpoint.entry_count} records in {args.output_directory}.")
         else:
             checkpoint = Checkpoint.read(args.checkpoint)
             verify(args.witness_database, checkpoint)

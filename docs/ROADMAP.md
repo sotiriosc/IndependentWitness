@@ -10,11 +10,11 @@ Implemented and approved after independent source review. The CLI generates the 
 
 ## Task 003 · Historical discrepancy detection
 
-Implemented and awaiting human review. The CLI compares current read-only snapshots with the immutable observations returned by verification. All 31 tests passed. A separate CLI run produced zero findings before mutation and six after mutation. Incomplete ledgers suppress deletion findings. [Research journal](RESEARCH_JOURNAL.md#2026-12-02--task-003)
+Implemented and approved after independent source review. The CLI compares current read-only snapshots with the immutable observations returned by verification. All 31 tests passed. A separate CLI run produced zero findings before mutation and six after mutation. Incomplete ledgers suppress deletion findings. [Research journal](RESEARCH_JOURNAL.md#2026-12-02--task-003)
 
-## Proposed Task 004 · Historical reconstruction
+## Task 004 · Historical reconstruction
 
-Once approved, reconstruct observed records using verified witness observations and exercise recovery with the source files unavailable. [Architecture acceptance criteria](ARCHITECTURE.md#prototype-acceptance-criteria)
+Implemented and awaiting human review. All 41 tests passed. A separate CLI experiment found six discrepancies before source deletion, recovered 300 records from the verified witness, and found zero discrepancies in the recovered ledgers. The manifest preserves witness metadata, and recovery is limited to observed record content and witness order. [Research journal](RESEARCH_JOURNAL.md#2026-12-02--task-004)
 
 ## Subsequent research
 

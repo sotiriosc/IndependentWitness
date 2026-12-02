@@ -1,5 +1,13 @@
 # Research journal
 
+## 2026-12-02 · Task 004
+
+**Observed.** On Python 3.10.12 with SQLite 3.37.2, `python3 -m unittest discover -s tests -v` ran 41 tests and all passed, including the 31 prior tests. In a separate CLI run, comparison found six discrepancies after mutation. After all three experimental sources were deleted, reconstruction recovered 100 records per ledger and comparison reported zero discrepancies. Tests checked all 300 recovered records against separately saved originals, including a noncanonical record and its timestamp spelling. They also checked manifest metadata, rejection of a fully rehashed witness against the original checkpoint, unchanged inputs, destination collision handling, and cleanup after simulated output failures.
+
+**Implementation decisions.** Reconstruction uses the immutable observations returned by verification and the supplied checkpoint. The shared ledger writer preserves each record BLOB, and reconstruction validates each staged ledger's ordered bytes before publication. The separate manifest records witness metadata and per-record SHA-256 digests. Linux no-replace directory rename publishes the completed directory and protects a destination created during staging.
+
+**Limitations.** Recovery covers observed record content and witness order. Original physical SQLite layout, row identities, and unobserved transactions fall outside the captured evidence. Verification depends on the original checkpoint, and capture times remain local processing timestamps. Abrupt termination may leave a staging directory. Power-loss durability was outside this experiment.
+
 ## 2026-12-02 · Task 003
 
 **Observed.** On Python 3.10.12 with SQLite 3.37.2, `python3 -m unittest discover -s tests -v` ran 31 tests and all passed, including the 21 Task 002 tests. A separate CLI run emitted zero findings before mutation and exactly six afterward. Tests checked byte-only formatting changes, overlapping findings, incomplete-ledger handling, read-only and deterministic reports, failure on unverified witness data or checkpoints, and fixture mutation rollback across ledgers after a simulated write failure. One test changed the witness database after verification and confirmed that comparison still used the original verified observations.
