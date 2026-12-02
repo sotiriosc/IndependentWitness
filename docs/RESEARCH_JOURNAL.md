@@ -1,5 +1,11 @@
 # Research journal
 
+## 2026-12-02 · Task 008
+
+**Observed.** All 83 existing tests passed on Python 3.10.12 with SQLite 3.37.2. The suite demonstrated same-UID socket operation and rejection of a peer whose real kernel UID differed from the configured append UID. It observed the private archive directory, database, and socket modes. A separate single-UID SQLite check created real rollback journal, WAL, and SHM files. The available unprivileged user namespace still mapped one UID and one GID, and switching to a second unprivileged identity failed.
+
+**Pending and trust boundary.** The disposable Linux harness compiled and rejected the insufficient UID mappings. Its separate-account access probes remain unexecuted. The custodian is trusted to confirm and distribute the latest authentic reference, and a relying verifier must retain a copy outside both databases' rollback domains. Host administrators can still compromise both roles. [Boundary results and reproduction](CUSTODY_BOUNDARY_VALIDATION.md)
+
 ## 2026-12-02 · Task 007
 
 **Observed.** All 83 tests passed on Python 3.10.12 with SQLite 3.37.2, including the 69 prior tests. Fourteen new tests exercised the local Unix socket service and its storage setup. A kernel peer UID mismatch rejected appends, malformed requests and responses failed closed, and the coordinator finalized and verified evidence without opening the archive file. Restart preserved the archive. Authority rollback and a simulated lost acknowledgement after a committed append both blocked inconsistent coordinator writes.

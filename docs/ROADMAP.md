@@ -26,7 +26,11 @@ Implemented and approved after independent source review. All 69 tests passed. A
 
 ## Task 007 · Independent archive custody
 
-Implemented and awaiting human review. All 83 tests passed. The existing coordinator can use the archive through a bounded Unix socket with kernel UID enforcement and independently retained references. Tests used separate processes under one account. The distinct-account filesystem permission test remains pending. [Archive custody and deployment](ARCHIVE_CUSTODY.md)
+Implemented and approved after independent source review. All 83 tests passed. The existing coordinator can use the archive through a bounded Unix socket with kernel UID enforcement and independently retained references. Tests used separate processes under one account. [Archive custody and deployment](ARCHIVE_CUSTODY.md)
+
+## Task 008 · Verify independent custody boundaries
+
+All 83 existing tests passed. A disposable-environment harness is ready for review. The available namespace mapped only one UID and one GID, so the distinct-account permission probes remain unexecuted. The custodian confirms and distributes the latest authentic reference for independent retention. [Results and harness instructions](CUSTODY_BOUNDARY_VALIDATION.md)
 
 ## Subsequent research
 

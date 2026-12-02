@@ -70,6 +70,8 @@ Use distinct, already provisioned unprivileged accounts for the **custodian** an
 
 ### Manual permission test · Unexecuted
 
+Task 008 prepared a disposable Linux harness for this and the other custody boundaries. Its distinct-account run remains unexecuted. [Validation results and harness instructions](CUSTODY_BOUNDARY_VALIDATION.md)
+
 After provisioning the accounts, complete one closure over the socket as the coordinator. Then, **as that same coordinator**, run this non-mutating write-open probe against the real archive path. The probe must fail with `PermissionError`. An unexpected success means the archive is writable at the OS boundary even if the socket protocol works.
 
 ```bash
