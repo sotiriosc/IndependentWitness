@@ -202,13 +202,16 @@ class TemporalAuthority:
 
     def advance(self) -> ReferenceState:
         with self._transaction(write=True) as db:
-            closed = replace(self._active(db), status="closed")
-            if closed.tick == MAX_TICK:
-                raise ValueError("maximum authority tick reached")
-            db.execute("UPDATE states SET status=?, tag=? WHERE tick=?",
-                       (closed.status, self._state_tag(closed), closed.tick))
-            active = self._new_state(closed.tick + 1)
-            self._insert_state(db, active)
+            return self._advance(db, self._active(db))
+
+    def _advance(self, db: sqlite3.Connection, state: ReferenceState) -> ReferenceState:
+        closed = replace(state, status="closed")
+        if closed.tick == MAX_TICK:
+            raise ValueError("maximum authority tick reached")
+        db.execute("UPDATE states SET status=?, tag=? WHERE tick=?",
+                   (closed.status, self._state_tag(closed), closed.tick))
+        active = self._new_state(closed.tick + 1)
+        self._insert_state(db, active)
         return active
 
     def _receipt(self, state: ReferenceState, commitment: str, tag: str = "") -> Receipt:
@@ -217,19 +220,22 @@ class TemporalAuthority:
 
     def submit(self, checkpoint: Checkpoint, *, tick: int | None = None) -> Receipt:
         """Bind a commitment to the authority-selected active state."""
-        commitment = checkpoint_commitment(checkpoint)
         with self._transaction(write=True) as db:
             state = self._active(db)
             if tick is not None and (type(tick) is not int or tick != state.tick):
                 raise ValueError("requested tick is not the active state")
-            receipt = self._receipt(state, commitment)
-            receipt = replace(receipt, tag=self._mac(b"receipt", receipt.payload()))
-            result = db.execute("""
-                INSERT INTO receipts VALUES (?, ?, ?)
-                ON CONFLICT(tick, checkpoint_commitment) DO NOTHING
-            """, (receipt.tick, commitment, receipt.tag))
-            if result.rowcount != 1:
-                raise ValueError("checkpoint already submitted in this state")
+            return self._submit(db, state, checkpoint)
+
+    def _submit(self, db: sqlite3.Connection, state: ReferenceState, checkpoint: Checkpoint) -> Receipt:
+        commitment = checkpoint_commitment(checkpoint)
+        receipt = self._receipt(state, commitment)
+        receipt = replace(receipt, tag=self._mac(b"receipt", receipt.payload()))
+        result = db.execute("""
+            INSERT INTO receipts VALUES (?, ?, ?)
+            ON CONFLICT(tick, checkpoint_commitment) DO NOTHING
+        """, (receipt.tick, commitment, receipt.tag))
+        if result.rowcount != 1:
+            raise ValueError("checkpoint already submitted in this state")
         return receipt
 
     def authenticate(self, receipt: Receipt, checkpoint: Checkpoint) -> bool:

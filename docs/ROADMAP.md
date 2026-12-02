@@ -18,7 +18,11 @@ Implemented and approved after review. All 41 tests passed. A separate CLI exper
 
 ## Task 005 · Random temporal reference field
 
-Implemented and awaiting human review. All 54 tests passed. The CLI compared timestamp claims, copied grids, and authenticated receipts using one authority and the existing witness checkpoint. The original historical receipt remained verifiable. The authority rejected new submissions for its closed tick, while tests demonstrated rollback and key-compromise failures. [Temporal reference experiment](TEMPORAL_REFERENCE.md)
+Implemented and approved after independent source review. All 54 tests passed. The CLI compared timestamp claims, copied grids, and authenticated receipts using one authority and the existing witness checkpoint. The original historical receipt remained verifiable. The authority rejected new submissions for its closed tick, while tests demonstrated rollback and key-compromise failures. [Temporal reference experiment](TEMPORAL_REFERENCE.md)
+
+## Task 006 · Independent state closure and rollback detection
+
+Implemented and awaiting human review. All 69 tests passed. An independently pinned archive preserved finalized receipt sets after authority rollback and key compromise. Interrupted progression blocked later writes. Active-state rollback, compromised archive custody, and false commitments accepted before closure remain demonstrated limits. [Independent state closure](STATE_ANCHOR.md)
 
 ## Subsequent research
 

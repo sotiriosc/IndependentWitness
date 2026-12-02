@@ -1,5 +1,11 @@
 # Research journal
 
+## 2026-12-02 · Task 006
+
+**Observed.** All 69 tests passed on Python 3.10.12 with SQLite 3.37.2, including the 54 prior tests. A separate CLI run used the checkpoint from 300 verified observations. Its receipt was provisional before tick 1 closed and finalized afterward. Tests showed that an intact archive blocked coordinator writes after authority rollback, state removal, stale-row restoration, issuance-log replacement, and a simulated interruption between database commits. An HMAC-valid forgery failed archived membership, while the original finalized receipt verified with the authority database and key unavailable.
+
+**Implementation decisions and limits.** A single authorized coordinator serializes submissions and closure with the authority's write lock. Closure commits independently to an append-only archive before authority progression. Verifiers supply an independently retained session, tick, and digest. The matching pin detected archive rollback and rewrite. Rolling back both databases with a stale pin allowed a competing history. Active-state rollback erased a provisional receipt, and a false commitment accepted before closure could be finalized. These results establish neither trusted physical time nor input truth. [Protocol, recovery, and experiments](STATE_ANCHOR.md)
+
 ## 2026-12-02 · Task 005
 
 **Hypothesis.** An unpredictable, changing random color grid might provide a time reference for captured evidence. Once a grid is visible, anyone can reuse it. The experiment tested whether binding the existing witness checkpoint to an authority-selected active tick could prevent backdated submissions.
