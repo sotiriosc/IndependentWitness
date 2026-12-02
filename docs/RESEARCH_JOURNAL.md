@@ -1,5 +1,13 @@
 # Research journal
 
+## 2026-12-02 · Task 003
+
+**Observed.** On Python 3.10.12 with SQLite 3.37.2, `python3 -m unittest discover -s tests -v` ran 31 tests and all passed, including the 21 Task 002 tests. A separate CLI run emitted zero findings before mutation and exactly six afterward. Tests checked byte-only formatting changes, overlapping findings, incomplete-ledger handling, read-only and deterministic reports, failure on unverified witness data or checkpoints, and fixture mutation rollback across ledgers after a simulated write failure. One test changed the witness database after verification and confirmed that comparison still used the original verified observations.
+
+**Implementation decisions.** Verification returns a tuple of frozen observations from the snapshot it authenticated. Comparison uses exact original bytes and shared source-record validation, allowing duplicate and unexpected IDs in current sources. It reports per-ledger status and row and variant counts for each finding. The mutation command requires the original fixture and writes all three ledgers in one SQLite transaction.
+
+**Limitations.** Each source snapshot is taken separately. Findings describe differences visible in those snapshots, and their cause requires separate evidence. Incomplete ledgers have no deletion findings, and their other findings are provisional. Capture timestamps are local witness processing times assigned after reading each ledger snapshot. Checkpoint custody and the common-host trust boundary remain as in Task 002.
+
 ## 2026-12-02 · Task 002
 
 **Observed.** On Python 3.10.12 with SQLite 3.37.2, `python3 -m unittest discover -s tests -v` ran 21 tests and all passed. A separate CLI run generated three 100-record ledgers, captured 300 observations, and verified them against its retained checkpoint. Tests checked byte preservation with noncanonical source JSON, independent recomputation of the canonical hashes, read-only access, malformed and incomplete baselines, rollback and retry after a simulated interruption, missing and incorrect checkpoints, and detection of edited, missing, inserted, reordered, truncated, and fully rehashed entries. A simulated backward clock step preserved contiguous ingestion order.

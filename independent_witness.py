@@ -1,6 +1,7 @@
-"""Create, capture, and verify the local synthetic witness baseline."""
+"""Capture and verify a synthetic witness baseline and compare later snapshots."""
 
 import argparse
+from collections import Counter
 from contextlib import closing
 from dataclasses import asdict, dataclass, astuple
 from datetime import datetime, timedelta, timezone
@@ -82,17 +83,24 @@ def read_only(path: Path) -> sqlite3.Connection:
     return sqlite3.connect(path.resolve().as_uri() + "?mode=ro")
 
 
-def generate_fixtures(directory: Path) -> None:
+def synthetic_record(transaction_id: str, index: int) -> bytes:
     start = datetime(2020, 1, 1, tzinfo=timezone.utc)
-    records = [
-        canonical_json({
-            "transaction_id": transaction_id,
-            "source_timestamp": (start + timedelta(seconds=index)).isoformat(),
-            "amount_cents": index * 137,
-        })
-        for index, transaction_id in enumerate(TRANSACTION_IDS, start=1)
-    ]
+    return canonical_json({
+        "transaction_id": transaction_id,
+        "source_timestamp": (start + timedelta(seconds=index)).isoformat(),
+        "amount_cents": index * 137,
+    })
 
+
+def fixture_records() -> dict[str, bytes]:
+    return {
+        transaction_id: synthetic_record(transaction_id, index)
+        for index, transaction_id in enumerate(TRANSACTION_IDS, start=1)
+    }
+
+
+def generate_fixtures(directory: Path) -> None:
+    records = fixture_records()
     directory.mkdir()
     for ledger_id in LEDGER_IDS:
         with closing(sqlite3.connect(directory / f"{ledger_id}.sqlite")) as db, db:
@@ -100,36 +108,70 @@ def generate_fixtures(directory: Path) -> None:
             db.execute(
                 "CREATE TABLE records (row_id INTEGER PRIMARY KEY, record_bytes BLOB NOT NULL)"
             )
-            db.executemany("INSERT INTO records (record_bytes) VALUES (?)", ((r,) for r in records))
+            db.executemany(
+                "INSERT INTO records (record_bytes) VALUES (?)",
+                ((raw,) for raw in records.values()),
+            )
 
 
-def read_baseline(path: Path) -> dict[str, tuple[bytes, str]]:
-    records = {}
+@dataclass(frozen=True)
+class SourceRecord:
+    row_id: int
+    transaction_id: str
+    source_timestamp: str
+    record_bytes: bytes
+
+
+def parse_source_record(row_id: int, raw: bytes) -> SourceRecord:
+    if not isinstance(raw, bytes):
+        raise ValueError("record must be stored as bytes")
+    record = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+    if not isinstance(record, dict) or record.keys() != {
+        "transaction_id", "source_timestamp", "amount_cents"
+    }:
+        raise ValueError("invalid record fields")
+    transaction_id = record["transaction_id"]
+    timestamp = record["source_timestamp"]
+    if not isinstance(transaction_id, str) or not transaction_id or not isinstance(timestamp, str):
+        raise ValueError("transaction ID must be a nonempty string and timestamp must be a string")
+    if type(record["amount_cents"]) is not int or record["amount_cents"] <= 0:
+        raise ValueError("amount_cents must be a positive integer")
+    normalized = timestamp[:-1] + "+00:00" if timestamp.endswith("Z") else timestamp
+    if datetime.fromisoformat(normalized).utcoffset() is None:
+        raise ValueError("source timestamp must include a UTC offset")
+    return SourceRecord(row_id, transaction_id, timestamp, raw)
+
+
+def read_source_rows(
+    db: sqlite3.Connection, table: str = "records"
+) -> tuple[list[SourceRecord], list[str]]:
+    records = []
+    errors = []
+    for row_id, raw in db.execute(f"SELECT row_id, record_bytes FROM {table} ORDER BY row_id"):
+        try:
+            records.append(parse_source_record(row_id, raw))
+        except (ValueError, RecursionError) as exc:
+            errors.append(f"row {row_id}: {exc}")
+    return records, errors
+
+
+def read_source_snapshot(path: Path) -> tuple[list[SourceRecord], list[str]]:
     with closing(read_only(path)) as db:
         db.execute("BEGIN")
-        for row_id, raw in db.execute("SELECT row_id, record_bytes FROM records"):
-            try:
-                if not isinstance(raw, bytes):
-                    raise ValueError("record must be stored as bytes")
-                record = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
-                if not isinstance(record, dict) or record.keys() != {
-                    "transaction_id", "source_timestamp", "amount_cents"
-                }:
-                    raise ValueError("invalid record fields")
-                transaction_id = record["transaction_id"]
-                timestamp = record["source_timestamp"]
-                if not isinstance(transaction_id, str) or not isinstance(timestamp, str):
-                    raise ValueError("transaction ID and source timestamp must be strings")
-                if type(record["amount_cents"]) is not int or record["amount_cents"] <= 0:
-                    raise ValueError("amount_cents must be a positive integer")
-                normalized = timestamp[:-1] + "+00:00" if timestamp.endswith("Z") else timestamp
-                if datetime.fromisoformat(normalized).utcoffset() is None:
-                    raise ValueError("source timestamp must include a UTC offset")
-                if transaction_id in records:
-                    raise ValueError(f"repeated transaction ID {transaction_id!r}")
-            except ValueError as exc:
-                raise ValueError(f"{path.name} row {row_id}: {exc}") from exc
-            records[transaction_id] = (raw, timestamp)
+        return read_source_rows(db)
+
+
+def read_baseline(path: Path) -> dict[str, SourceRecord]:
+    rows, errors = read_source_snapshot(path)
+    if errors:
+        raise ValueError(f"{path.name} {errors[0]}")
+    records = {}
+    for record in rows:
+        if record.transaction_id in records:
+            raise ValueError(
+                f"{path.name} row {record.row_id}: repeated transaction ID {record.transaction_id!r}"
+            )
+        records[record.transaction_id] = record
     if records.keys() != set(TRANSACTION_IDS):
         raise ValueError(f"{path.name} must contain exactly TX-001 through TX-100")
     return records
@@ -169,15 +211,15 @@ def capture(
         for ledger_id, source in sources:
             records = read_baseline(source)
             for transaction_id in TRANSACTION_IDS:
-                raw, source_timestamp = records[transaction_id]
+                record = records[transaction_id]
                 captured_at = clock()
                 if captured_at.utcoffset() is None:
                     raise ValueError("witness clock must return an offset-aware datetime")
                 sequence += 1
                 observation = Observation(
-                    FORMAT_VERSION, sequence, ledger_id, transaction_id, source_timestamp,
+                    FORMAT_VERSION, sequence, ledger_id, transaction_id, record.source_timestamp,
                     captured_at.astimezone(timezone.utc).isoformat(timespec="microseconds"),
-                    raw, previous_digest,
+                    record.record_bytes, previous_digest,
                 )
                 digest = observation.digest()
                 db.execute("INSERT INTO observations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -189,9 +231,9 @@ def capture(
     return checkpoint
 
 
-def verify(witness_path: Path, checkpoint: Checkpoint) -> None:
+def verify(witness_path: Path, checkpoint: Checkpoint) -> tuple[Observation, ...]:
     previous_digest = GENESIS_DIGEST
-    count = 0
+    observations = []
     with closing(read_only(witness_path)) as db:
         db.execute("BEGIN")
         rows = db.execute("""
@@ -218,10 +260,98 @@ def verify(witness_path: Path, checkpoint: Checkpoint) -> None:
             previous_digest = observation.digest()
             if stored_digest != previous_digest:
                 raise ValueError(f"observation digest mismatch at entry {count}")
-    if count != checkpoint.entry_count:
-        raise ValueError("witness entry count differs from checkpoint")
-    if previous_digest != checkpoint.final_digest:
-        raise ValueError("witness final digest differs from checkpoint")
+            observations.append(observation)
+        if len(observations) != checkpoint.entry_count:
+            raise ValueError("witness entry count differs from checkpoint")
+        if previous_digest != checkpoint.final_digest:
+            raise ValueError("witness final digest differs from checkpoint")
+    return tuple(observations)
+
+
+def mutate_fixtures(directory: Path) -> None:
+    originals = fixture_records()
+    uris = {
+        ledger_id: (directory / f"{ledger_id}.sqlite").resolve().as_uri() + "?mode=rw"
+        for ledger_id in LEDGER_IDS
+    }
+    with closing(sqlite3.connect(uris["A"], uri=True)) as db, db:
+        db.execute("ATTACH DATABASE ? AS ledger_b", (uris["B"],))
+        db.execute("ATTACH DATABASE ? AS ledger_c", (uris["C"],))
+        db.execute("BEGIN IMMEDIATE")
+        row_ids = {}
+        for ledger_id, table in zip(LEDGER_IDS, ("main.records", "ledger_b.records", "ledger_c.records")):
+            rows, errors = read_source_rows(db, table)
+            contents = {row.transaction_id: row.record_bytes for row in rows}
+            if errors or len(rows) != len(originals) or contents != originals:
+                raise ValueError(f"{ledger_id}.sqlite must contain the original synthetic fixture")
+            row_ids[ledger_id] = {row.transaction_id: row.row_id for row in rows}
+
+        changed_amount = json.loads(originals["TX-011"])
+        changed_amount["amount_cents"] += 1
+        db.execute("UPDATE main.records SET record_bytes=? WHERE row_id=?",
+                   (canonical_json(changed_amount), row_ids["A"]["TX-011"]))
+        db.execute("DELETE FROM main.records WHERE row_id=?", (row_ids["A"]["TX-022"],))
+
+        conflict = json.loads(originals["TX-044"])
+        conflict["amount_cents"] += 1
+        db.executemany("INSERT INTO ledger_b.records (record_bytes) VALUES (?)",
+                       ((originals["TX-033"],), (canonical_json(conflict),)))
+
+        changed_time = json.loads(originals["TX-055"])
+        changed_time["source_timestamp"] = "2020-01-01T00:10:55+00:00"
+        db.execute("UPDATE ledger_c.records SET record_bytes=? WHERE row_id=?",
+                   (canonical_json(changed_time), row_ids["C"]["TX-055"]))
+        db.execute("INSERT INTO ledger_c.records (record_bytes) VALUES (?)",
+                   (synthetic_record("TX-101", 101),))
+
+
+def compare(directory: Path, witness_path: Path, checkpoint: Checkpoint) -> dict:
+    observations = verify(witness_path, checkpoint)
+    baselines = {ledger_id: {} for ledger_id in LEDGER_IDS}
+    for observation in observations:
+        baselines[observation.ledger_id][observation.transaction_id] = observation.record_bytes
+
+    ledgers = []
+    findings = []
+    for ledger_id, baseline in baselines.items():
+        path = directory / f"{ledger_id}.sqlite"
+        try:
+            records, errors = read_source_snapshot(path)
+        except (OSError, sqlite3.Error) as exc:
+            records, errors = [], [f"snapshot read failed: {exc}"]
+        status = {"ledger_id": ledger_id, "status": "incomplete" if errors else "complete"}
+        if errors:
+            status["errors"] = errors
+        ledgers.append(status)
+
+        current = {}
+        for record in records:
+            current.setdefault(record.transaction_id, Counter())[record.record_bytes] += 1
+        for transaction_id in sorted(baseline.keys() | current.keys()):
+            variants = current.get(transaction_id, {})
+            row_count = sum(variants.values())
+            variant_count = len(variants)
+            kinds = []
+            if not variants:
+                if not errors:
+                    kinds.append("deleted")
+            elif transaction_id not in baseline:
+                kinds.append("unexpected")
+            elif baseline[transaction_id] not in variants:
+                kinds.append("modified")
+            if row_count > variant_count:
+                kinds.append("duplicate")
+            if variant_count > 1:
+                kinds.append("conflict")
+            for kind in kinds:
+                findings.append({
+                    "kind": kind,
+                    "ledger_id": ledger_id,
+                    "transaction_id": transaction_id,
+                    "row_count": row_count,
+                    "variant_count": variant_count,
+                })
+    return {"ledgers": ledgers, "findings": findings}
 
 
 def main() -> int:
@@ -235,6 +365,12 @@ def main() -> int:
     verify_parser = commands.add_parser("verify", help="verify using a retained checkpoint file")
     verify_parser.add_argument("witness_database", type=Path)
     verify_parser.add_argument("checkpoint", type=Path)
+    mutate_parser = commands.add_parser("mutate", help="apply the six controlled fixture changes")
+    mutate_parser.add_argument("source_directory", type=Path)
+    compare_parser = commands.add_parser("compare", help="report differences from verified observations")
+    compare_parser.add_argument("source_directory", type=Path)
+    compare_parser.add_argument("witness_database", type=Path)
+    compare_parser.add_argument("checkpoint", type=Path)
     args = parser.parse_args()
 
     try:
@@ -243,6 +379,12 @@ def main() -> int:
         elif args.command == "capture":
             checkpoint = capture(args.source_directory, args.witness_database)
             print(canonical_json(asdict(checkpoint)).decode("utf-8"))
+        elif args.command == "mutate":
+            mutate_fixtures(args.source_directory)
+        elif args.command == "compare":
+            checkpoint = Checkpoint.read(args.checkpoint)
+            report = compare(args.source_directory, args.witness_database, checkpoint)
+            print(canonical_json(report).decode("utf-8"))
         else:
             checkpoint = Checkpoint.read(args.checkpoint)
             verify(args.witness_database, checkpoint)
