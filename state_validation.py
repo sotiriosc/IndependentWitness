@@ -18,8 +18,8 @@ from typing import Iterable, Mapping
 
 from independent_witness import canonical_json, read_only, unique_object
 from input_validation import (
-    Source, SourceRegistry, claim_digest, encode_claim, hex_digest, identifier, parse_claim,
-    validate_event,
+    Source, SourceRegistry, ValidationResult, claim_digest, encode_claim, hex_digest, identifier,
+    parse_claim, validate_event,
 )
 
 
@@ -131,6 +131,13 @@ class TransferResult:
     reference: StateReference | None = None
 
 
+@dataclass(frozen=True)
+class TransferEvaluation:
+    decision: TransferResult
+    evidence: str | None = None
+    balances: dict[str, int] | None = None
+
+
 def read_object(raw: bytes) -> dict:
     if not isinstance(raw, bytes):
         raise StateIntegrityError("retained state payload must be bytes")
@@ -165,6 +172,72 @@ def checked_balances(balances: Mapping[str, int], sender: dict, receiver: dict) 
     return {**balances, debit: after_debit, credit: after_credit}
 
 
+def validate_assignments(initial: InitialState, registry: SourceRegistry) -> None:
+    assignments = [(source, "settlement") for source in initial.settlement_sources]
+    for account in initial.accounts:
+        assignments.extend(((account.sender_source, "sender"), (account.receiver_source, "receiver")))
+    for source_id, role in assignments:
+        source = registry.get(source_id)
+        if source is None or source.role != role:
+            raise ValueError(f"initial source {source_id!r} is not configured for {role}")
+
+
+def transition_payload(current: StateReference, event: str, evidence: str,
+                       balances: Mapping[str, int]) -> tuple[bytes, StateReference]:
+    sequence = current.sequence + 1
+    payload = canonical_json({
+        "version": VERSION, "sequence": sequence, "event_id": event,
+        "evidence_commitment": evidence, "previous_commitment": current.commitment,
+        "balances": dict(balances),
+    })
+    return payload, StateReference(sequence, commitment(b"transition", payload))
+
+
+def evaluate_transfer(event: str, validation: ValidationResult, current: AcceptedState,
+                      initial: InitialState, events: Mapping[str, str]) -> TransferEvaluation:
+    isolated = validation.classification
+    if isolated != CORROBORATED:
+        return TransferEvaluation(TransferResult(
+            "rejected", isolated, "isolated evidence did not corroborate the transfer"
+        ))
+    claims = {}
+    for finding in validation.inputs:
+        if not finding.duplicate:
+            claim, _ = parse_claim(finding.original)
+            claims[claim["role"]] = claim
+    sender, receiver, settlement = (claims[role] for role in ("sender", "receiver", "settlement"))
+    evidence = commitment(b"evidence", canonical_json({
+        role: claim_digest(claim) for role, claim in claims.items()
+    }))
+    replay = check_replay(events.get(event), evidence)
+    if replay:
+        return TransferEvaluation(TransferResult(replay, isolated, "event identity already accepted",
+                                                current.reference))
+    policies = {account.account_id: account for account in initial.accounts}
+    debit = policies.get(sender["sender"])
+    credit = policies.get(receiver["receiver"])
+    if (
+        debit is None or credit is None
+        or sender["source_id"] != debit.sender_source
+        or receiver["source_id"] != credit.receiver_source
+        or settlement["source_id"] not in initial.settlement_sources
+    ):
+        return TransferEvaluation(TransferResult(
+            "rejected", isolated, "source is not authorized for the account or settlement", current.reference
+        ))
+    if sender["currency"] != debit.currency or receiver["currency"] != credit.currency:
+        return TransferEvaluation(TransferResult(
+            "rejected", isolated, "currency differs from retained accounts", current.reference
+        ))
+    try:
+        balances = checked_balances(current.balances, sender, receiver)
+    except TransferRejected as exc:
+        return TransferEvaluation(TransferResult("rejected", isolated, str(exc), current.reference))
+    _, reference = transition_payload(current.reference, event, evidence, balances)
+    return TransferEvaluation(TransferResult("accepted", isolated, "consistent proposed transition",
+                                            reference), evidence, balances)
+
+
 class StateStore:
     """SQLite history with a caller-held genesis commitment and optional latest reference."""
 
@@ -177,13 +250,7 @@ class StateStore:
 
     @classmethod
     def create(cls, path: Path, registry: SourceRegistry, initial: InitialState) -> "StateStore":
-        assignments = [(source, "settlement") for source in initial.settlement_sources]
-        for account in initial.accounts:
-            assignments.extend(((account.sender_source, "sender"), (account.receiver_source, "receiver")))
-        for source_id, role in assignments:
-            source = registry.get(source_id)
-            if source is None or source.role != role:
-                raise ValueError(f"initial source {source_id!r} is not configured for {role}")
+        validate_assignments(initial, registry)
         path.touch(mode=0o600, exist_ok=False)
         with closing(sqlite3.connect(path)) as db, db:
             db.executescript(SCHEMA)
@@ -229,25 +296,20 @@ class StateStore:
             events[event] = evidence
         if expected is not None and reference != expected:
             raise StateIntegrityError("state head differs from independently retained reference")
-        return AcceptedState(reference, MappingProxyType(balances)), initial, policies, events
+        return AcceptedState(reference, MappingProxyType(balances)), initial, events
 
     def verify(self, expected: StateReference | None = None) -> AcceptedState:
         with closing(read_only(self.path)) as db:
             db.execute("BEGIN")
-            state, _, _, _ = self._read(db, expected)
+            state, _, _ = self._read(db, expected)
         return state
 
     def _append(self, db: sqlite3.Connection, current: StateReference, event: str,
                 evidence: str, balances: dict[str, int]) -> StateReference:
-        sequence = current.sequence + 1
-        payload = canonical_json({
-            "version": VERSION, "sequence": sequence, "event_id": event,
-            "evidence_commitment": evidence, "previous_commitment": current.commitment,
-            "balances": balances,
-        })
-        digest = commitment(b"transition", payload)
-        db.execute("INSERT INTO transitions VALUES (?, ?, ?, ?)", (sequence, event, payload, digest))
-        return StateReference(sequence, digest)
+        payload, reference = transition_payload(current, event, evidence, balances)
+        db.execute("INSERT INTO transitions VALUES (?, ?, ?, ?)",
+                   (reference.sequence, event, payload, reference.commitment))
+        return reference
 
     def submit(self, event_id: str, originals: Iterable[bytes], *,
                expected: StateReference | None = None) -> TransferResult:
@@ -255,40 +317,13 @@ class StateStore:
         isolated = validation.classification
         if isolated != CORROBORATED:
             return TransferResult("rejected", isolated, "isolated evidence did not corroborate the transfer")
-        claims = {}
-        for finding in validation.inputs:
-            if not finding.duplicate:
-                claim, _ = parse_claim(finding.original)
-                claims[claim["role"]] = claim
-        sender, receiver, settlement = (claims[role] for role in ("sender", "receiver", "settlement"))
-        evidence = commitment(b"evidence", canonical_json({
-            role: claim_digest(claim) for role, claim in claims.items()
-        }))
         with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=rw", uri=True)) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            current, initial, policies, events = self._read(db, expected)
-            replay = check_replay(events.get(event_id), evidence)
-            if replay:
-                return TransferResult(replay, isolated, "event identity already accepted", current.reference)
-            debit = policies.get(sender["sender"])
-            credit = policies.get(receiver["receiver"])
-            if (
-                debit is None or credit is None
-                or sender["source_id"] != debit.sender_source
-                or receiver["source_id"] != credit.receiver_source
-                or settlement["source_id"] not in initial.settlement_sources
-            ):
-                return TransferResult("rejected", isolated, "source is not authorized for the account or settlement",
-                                      current.reference)
-            if sender["currency"] != debit.currency or receiver["currency"] != credit.currency:
-                return TransferResult("rejected", isolated, "currency differs from retained accounts",
-                                      current.reference)
-            try:
-                balances = checked_balances(current.balances, sender, receiver)
-            except TransferRejected as exc:
-                return TransferResult("rejected", isolated, str(exc), current.reference)
-            reference = self._append(db, current.reference, event_id, evidence, balances)
-        return TransferResult("accepted", isolated, "consistent proposed transition", reference)
+            current, initial, events = self._read(db, expected)
+            evaluation = evaluate_transfer(event_id, validation, current, initial, events)
+            if evaluation.balances is not None:
+                self._append(db, current.reference, event_id, evaluation.evidence, evaluation.balances)
+        return evaluation.decision
 
 
 def synthetic_bundle(event: str, sender: str, receiver: str, amount: int, before: tuple[int, int],

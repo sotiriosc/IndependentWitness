@@ -1,5 +1,15 @@
 # Research journal
 
+## 2026-12-02 · Task 011
+
+**Locally observed.** All 138 tests passed on Python 3.10.12 with SQLite 3.37.2, including 122 prior tests and 16 new tests. The standalone demo removed the source and operational databases and reproduced four decisions from the preserved history. Replay recovered both malformed inputs byte-for-byte and reconstructed two accepted transitions with balances of 700 and 400 cents. The last accepted transfer did not occur in the independent synthetic external journal. Structural verification accepted rehashed findings or balances under a counterfeit reference. Semantic replay rejected the discrepancies. A negative control substituting structural verification for replay triggered the expected rejection assertion.
+
+**Implementation decisions and limits.** Evidence, findings, the decision, and its state transition share one SQLite row and transaction. The original input and transfer rules are reused for replay. Historical keys remain external, and policy and key confirmation are bound to the history. The authentic latest reference detected an alternate chain and rollback. Without that reference, an authentic older prefix replayed successfully. Local acceptance and repeatable reasoning leave external occurrence and physical time unresolved. [Protocol and results](DECISION_HISTORY.md)
+
+## Task 010 · Independent source review reported by the project owner
+
+The supplied review approved Task 010 within its experimental scope after reviewing the implementation, adversarial tests, and protocol. It cited the reported 122 passing tests, including 105 preserved tests and 17 new tests, and both negative controls. The reviewer did not independently execute the suite. The following Task 010 entry records the local execution.
+
 ## 2026-12-02 · Task 010
 
 **Locally observed.** All 122 tests passed on Python 3.10.12 with SQLite 3.37.2, including the 105 prior tests and 17 new tests. The CLI accepted genuine sequential transfers and rejected corroborated proposals with obsolete or fabricated prior balances, unauthorized account use, missing prior effects, and reused event identities. Of two concurrent 700-cent spends against 1,000 cents, one committed and the other was rejected. Independently recomputed commitments matched the stored history, and interruption after an insert left the previous state intact.

@@ -38,7 +38,11 @@ Implemented and approved after independent source review. All 105 tests passed. 
 
 ## Task 010 · Historical state continuity
 
-Implemented and awaiting human review. All 122 tests passed. Retained account state and policy blocked obsolete and fabricated prior balances, unauthorized account use, duplicate event identities, and competing expenditures. A consistent false external event still gained local acceptance. The rollback experiment distinguished checking an independently retained head from checking local history alone. [State continuity experiment](STATE_VALIDATION.md)
+Implemented and approved after independent source review. All 122 tests passed locally. Retained account state and policy blocked obsolete and fabricated prior balances, unauthorized account use, duplicate event identities, and competing expenditures. A consistent false external event still gained local acceptance. The rollback experiment distinguished checking an independently retained head from checking local history alone. [State continuity experiment](STATE_VALIDATION.md)
+
+## Task 011 · Durable evidence and decision replay
+
+Implemented and awaiting human review. All 138 tests passed. A separate history stores original evidence, policy provenance, decisions, and accepted state links. A CLI run independently reproduced decisions after removing the source and operational databases. Semantic replay detected altered results that passed structural checks under a counterfeit reference. Temporal anchoring of this history remains outside the experiment. [Durable evidence and replay](DECISION_HISTORY.md)
 
 ## Subsequent research
 
