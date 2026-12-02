@@ -7,4 +7,4 @@
 - Test every implemented mechanism with synthetic fixtures. Record the checks actually run and their outcomes. Never claim an unexecuted test passed.
 - Record assumptions and limitations. Distinguish evidence from hypotheses and proposed mechanisms.
 - Never commit secrets or real financial data. Use synthetic data only.
-- Follow the current task's stop condition. Task 001 ends after documentation review, with no application code, dependency installation, commits, or pushes.
+- Follow the current task's stop condition.

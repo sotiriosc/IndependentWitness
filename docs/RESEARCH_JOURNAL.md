@@ -1,5 +1,13 @@
 # Research journal
 
+## 2026-12-02 · Task 002
+
+**Observed.** On Python 3.10.12 with SQLite 3.37.2, `python3 -m unittest discover -s tests -v` ran 21 tests and all passed. A separate CLI run generated three 100-record ledgers, captured 300 observations, and verified them against its retained checkpoint. Tests checked byte preservation with noncanonical source JSON, independent recomputation of the canonical hashes, read-only access, malformed and incomplete baselines, rollback and retry after a simulated interruption, missing and incorrect checkpoints, and detection of edited, missing, inserted, reordered, truncated, and fully rehashed entries. A simulated backward clock step preserved contiguous ingestion order.
+
+**Implementation decisions.** The fixture uses stable transaction IDs, integer amounts in cents, and fixed source timestamps. Capture traverses one read-only SQLite snapshot per source in A, B, C order, then commits the witness schema and all observations together. A separate read-only check of the committed chain must succeed before capture emits the checkpoint. Verification requires the version, exact count, and digest from that retained checkpoint. The CLI leaves checkpoint custody to the reviewer. A completed witness is never overwritten by a second capture.
+
+**Limitations.** Sequence establishes ingestion order. Source and capture timestamps have no independent time guarantee, and the local processes and files share a host. Capture requires a quiescent fixture and source snapshots occur separately. If capture commits and checkpoint handoff fails, repeat capture with a fresh witness database and a known clean fixture. The rollback test simulates an interruption in software. Power-loss behavior and genuine custody separation were outside this experiment. Integrity verification depends on an authentic checkpoint and does not establish original input truthfulness.
+
 ## 2026-12-02 · Task 001
 
 **Observed.** The repository had no tracked files or commits at inspection. The local `python3 --version` command reported Python 3.10.12. No application code or mechanism tests were run for this documentation task.

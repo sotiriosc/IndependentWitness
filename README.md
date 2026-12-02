@@ -2,15 +2,27 @@
 
 IndependentWitness is a local research project for independently observing transaction records, verifying later ledger snapshots against those observations, and reconstructing the history the witness captured.
 
-Task 001 establishes the documentation foundation. The proposed prototype targets WSL Ubuntu, Python 3.10.12, SQLite through Python's standard library, and local execution with synthetic data only. It requires no paid dependencies or APIs. Prototype implementation awaits human review.
+The prototype targets WSL Ubuntu, Python 3.10.12, SQLite through Python's standard library, and local execution with synthetic data only. It requires no external dependencies or APIs.
 
-## Proposed prototype
+## Run the observation experiment
 
-Generate 100 synthetic transactions and replicate them across three simulated SQLite ledgers. A separate witness process captures each ledger's 100 original records into its own SQLite database, retaining the original bytes and source timestamps alongside witness capture timestamps. It links the 300 observations with SHA-256 and records the chain head and entry count in a checkpoint held separately from the database.
+Run these commands from the repository root. The experiment uses a fresh directory each time. Capture prints a checkpoint to standard output only after the committed chain has been checked. The separate checkpoint directory simulates reviewer custody. Retain that original checkpoint independently and supply it explicitly at verification.
 
-After capture, apply controlled changes to the ledgers. Compare each current ledger with its captured baseline to identify modified records, deletions, duplicates, conflicts, and unexpected records. Reconstruct each ledger's captured records from the verified witness data alone.
+```bash
+mkdir -p runtime
+experiment_dir=$(mktemp -d runtime/task002.XXXXXX)
+mkdir "$experiment_dir/retained"
+python3 independent_witness.py fixtures "$experiment_dir/sources"
+python3 independent_witness.py capture "$experiment_dir/sources" "$experiment_dir/witness.sqlite" > "$experiment_dir/retained/checkpoint.json"
+python3 independent_witness.py verify "$experiment_dir/witness.sqlite" "$experiment_dir/retained/checkpoint.json"
+python3 -m unittest discover -s tests -v
+```
 
-Cryptographic evidence does not establish that an original input was truthful. A local simulation does not establish physical independence or independently verified time.
+Successful verification reports 300 observations. The synthetic source records are deterministic. The checkpoint digest incorporates local capture timestamps and will vary across runs. Capture into a fresh witness file if a previous run committed but its checkpoint was lost.
+
+Discrepancy reporting and historical reconstruction are subsequent work.
+
+Cryptographic evidence does not establish that an original input was truthful. A local simulation does not establish physical independence. Witness sequence establishes ingestion order. Capture timestamps come from the local wall clock and carry no independent time verification.
 
 ## Project documentation
 

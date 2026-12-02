@@ -2,11 +2,15 @@
 
 ## Task 001 · Documentation foundation
 
-Define the project scope, local environment, architecture, trust boundaries, and research questions. Review fixture choices and acceptance criteria with the project owner before authorizing implementation.
+Completed and approved. Defined project scope, architecture, trust boundaries, and research questions.
 
-## Proposed next task · Local prototype
+## Task 002 · Observation, preservation, and verification
 
-Once approved, implement the synthetic fixture, three source ledgers, witness capture and checkpoint verification, discrepancy reporting, and reconstruction using Python 3.10.12 and SQLite. Exercise the clean baseline, the controlled mutations, witness integrity failures, and source-independent recovery. Record commands, observed results, and limitations in the research journal. The [architecture acceptance criteria](ARCHITECTURE.md#prototype-acceptance-criteria) define completion.
+Implemented and awaiting human review. The CLI generates the three synthetic ledgers, atomically captures 300 observations, and checks integrity against a separately retained checkpoint. All 21 unit tests passed, and a separate CLI run verified 300 observations. Source snapshots use one read-only connection per ledger. Checkpoint handoff is manual, and capture timestamps rely on the local clock. [Research journal](RESEARCH_JOURNAL.md#2026-12-02--task-002)
+
+## Proposed next task · Discrepancy reporting and reconstruction
+
+Once approved, compare current ledger snapshots to the verified baseline and reconstruct observed records using the witness database alone. Exercise the controlled mutations and recovery with the source files unavailable. [Architecture acceptance criteria](ARCHITECTURE.md#prototype-acceptance-criteria)
 
 ## Subsequent research
 
