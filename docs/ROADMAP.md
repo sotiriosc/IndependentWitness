@@ -46,7 +46,11 @@ Implemented and approved after independent source review. All 138 tests passed l
 
 ## Task 012 · Temporal anchoring of decision history
 
-Implemented and awaiting human review. All 156 tests passed. A separate typed receipt and closure bind an identified decision history to a reference state. Finalized receipt membership, structural integrity, semantic replay, and external truth are reported separately. The CLI reconstructed accepted balances after removal of disposable operational stores. Separate-account deployment of the typed protocol remains pending. [Temporal anchoring experiment](DECISION_ANCHOR.md)
+Implemented and approved after independent source review. All 156 tests passed locally. A separate typed receipt and closure bind an identified decision history to a reference state. Finalized receipt membership, structural integrity, semantic replay, and external truth are reported separately. The CLI reconstructed accepted balances after removal of disposable operational stores. Separate-account deployment of the typed protocol remains pending. [Temporal anchoring experiment](DECISION_ANCHOR.md)
+
+## Task 013 · Comprehensive adversarial audit
+
+Audit complete and awaiting human review. All 156 baseline tests passed. The audit reproduced replay diagnostic drift and demonstrated that shared validation and replay can reproduce a deliberately wrong rule. Priorities are stable replay diagnostics, separate typed custody, independently retained current references, and rule conformance tests backed by an independent oracle. [Findings and reproduction](ADVERSARIAL_AUDIT.md)
 
 ## Subsequent research
 

@@ -1,5 +1,11 @@
 # Research journal
 
+## 2026-12-02 · Task 013
+
+**Locally observed.** All 156 baseline tests passed on WSL2 Linux with Python 3.10.12 and SQLite 3.37.2. All seven existing negative controls passed. The standalone audit checked eight independently calculated transfers and preserved the order and bytes of malformed and duplicate originals. Two temporary modified copies caused the ordinary balance and fidelity assertions to fail. The first copy still replayed its own incorrect decisions. An unchanged pinned history failed semantic replay under a different in-process Python integer parsing limit because its stored diagnostic text changed. Structural verification and the input's rejection classification agreed.
+
+**Priorities and limits.** Stabilize committed diagnostics, enforce typed archive custody under separate identities, and keep latest-reference custody and independent rule conformance distinct from replay. Bounded measurements confirmed repeated whole-history work. Other Python versions, actual typed separate-account enforcement, power-loss behavior, and exhaustion thresholds were unexecuted. Application code and evidence formats were preserved. [Audit report and reproduction](ADVERSARIAL_AUDIT.md)
+
 ## 2026-12-02 · Task 012
 
 **Locally observed.** All 156 tests passed on Python 3.10.12 with SQLite 3.37.2, including the 138 prior tests and 18 new tests. The CLI finalized a typed receipt for a three-submission decision history. After deleting the disposable source, operational, and authority databases, verification reproduced two acceptances and one rejection, recovered both malformed inputs, and reconstructed balances of 700 and 400 cents. The last accepted claim was absent from the synthetic external journal. The focused tests rejected a key-forged receipt, another history, changed evidence and findings, a fully rehashed alternate history, and rollback. Finalized membership was valid for a commitment to incorrect recorded findings, and semantic replay rejected it. Both bypass controls triggered the corresponding rejection assertions.
