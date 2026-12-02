@@ -1,0 +1,42 @@
+# Architecture
+
+## Prototype scope
+
+The first prototype runs locally on WSL Ubuntu with Python 3.10.12 and SQLite using the Python standard library. A fixture driver generates 100 transactions with stable IDs `TX-001` through `TX-100`. Ledgers A, B, and C each receive the same original fixture in a separate SQLite file. A separate witness process reads each source through a read-only SQLite connection and writes a fourth database. The fixture driver and source writers operate on the three source databases. The witness owns its database. Keep generated state under `runtime/`.
+
+Each source record is stored as a UTF-8 JSON byte sequence containing its transaction ID, exact source timestamp string, and synthetic transaction fields. A source row has its own storage identity so several rows can claim the same transaction ID. Preserve the full source bytes, including JSON formatting. Compare raw bytes to detect changes, and parse valid records to group them by transaction ID. Fail baseline capture if any source record is malformed, a transaction ID is missing or repeated, or a ledger lacks the expected set of fixture IDs.
+
+## Capture and integrity
+
+1. Finish writing the baseline fixture before capture begins and delay discrepancy injection until the checkpoint is held. Read one SQLite snapshot per ledger in A, B, C order, with records in transaction-ID order. This yields a reproducible traversal across snapshots. The transaction sequence assigned by the witness is capture order.
+2. For each row, preserve the ledger ID, transaction ID, raw source bytes, source timestamp as supplied, and a UTC capture timestamp from the witness process's local clock. Use witness sequence numbers for ordering even if that clock moves backward. Preserve repeated observations as separate entries if a later design supports continuous capture.
+3. Link observations with SHA-256. For version 1, hash a compact JSON envelope encoded as UTF-8 with sorted keys, ASCII escaping, and separators of comma and colon with no spaces. Use strings for IDs and timestamps, integers for version and sequence, and lowercase hexadecimal for raw source bytes and previous digest. Include version, sequence, ledger ID, transaction ID, source timestamp, capture timestamp, raw bytes, and previous digest. Start sequence numbering at 1 and use 64 zero characters as the first previous digest. Store the computed digest as lowercase hexadecimal outside the hashed envelope.
+4. Commit all 300 witness entries in one SQLite transaction. After commit, independently recompute the links and head, then hand the format version, entry count, and final digest to the reviewer as a checkpoint. Retain it separately from the witness database and provide it independently when verifying. If capture or handoff is interrupted, treat the baseline as incomplete until the original committed chain is verified and the checkpoint is held, or repeat capture against the known clean fixture. Apply mutations only after that gate.
+5. Before comparing or reconstructing, read the witness from a single SQLite snapshot. Check contiguous sequence numbers, predecessor links, computed entry digests, supported version, and agreement with the retained checkpoint. Abort both operations on verification failure or a missing checkpoint.
+
+## Comparison and reconstruction
+
+Compare one current read snapshot per ledger to verified baseline entries keyed by ledger and transaction ID. A missing key is a deletion. A current key absent from the baseline is unexpected. A present key whose rows contain no exact baseline copy is modified. Multiple byte-identical rows at a key are duplicates. Multiple byte-distinct rows at a key are conflicting versions. Report cardinality and variant findings independently, so a key can have both duplicate and conflicting rows. A modified source timestamp changes the source bytes and is reported as a modification. Report findings with ledger ID, transaction ID, and observed variant counts where applicable. If a source is unreadable or contains malformed rows, report that ledger's comparison as incomplete and suppress its deletion findings.
+
+Reconstruct from the same verified witness snapshot. Export the original record bytes for each ledger in capture order, preserving record boundaries, with witness sequence and capture time available as metadata. Build the export solely from the witness. Relate the result to each ledger's captured state.
+
+## Controlled discrepancy fixture
+
+| Ledger | Transaction | Injection | Expected finding |
+| --- | --- | --- | --- |
+| A | `TX-011` | Replace the original row with an altered amount | Modified |
+| A | `TX-022` | Remove the original row | Deleted |
+| B | `TX-033` | Add an exact copy of the original row | Duplicate |
+| B | `TX-044` | Retain the original row and add a different version under the same ID | Conflict |
+| C | `TX-055` | Replace the original row with a changed source timestamp | Modified |
+| C | `TX-101` | Insert a new record absent from the baseline | Unexpected |
+
+## Prototype acceptance criteria
+
+- A clean fixture produces 100 records per source, 300 linked witness observations, and an independently retained checkpoint. A clean comparison produces zero discrepancies. Changing only JSON formatting triggers the exact-byte comparison.
+- An invalid or incomplete baseline cannot yield a usable checkpoint. An interrupted witness write leaves no partial committed baseline. Exercise the retry path with the known clean fixture.
+- The controlled fixture produces the six findings listed above with the expected ledger and transaction IDs and no additional findings. Focused fixtures exercise malformed input, repeated identical rows alongside conflicting variants, and a conflict with no original copy.
+- Verification rejects a modified entry, an inserted or removed entry, reordered entries, a truncated suffix, a missing checkpoint, and an internally consistent rehash that disagrees with the retained checkpoint.
+- With source files unavailable, reconstruction yields 100 records per ledger, byte-for-byte equal to the original fixture, with the original source timestamp strings intact. The metadata preserves witness sequence and capture timestamp, and capture order remains stable under a simulated backward clock step.
+
+These criteria specify future tests. Task 001 implements documentation only.

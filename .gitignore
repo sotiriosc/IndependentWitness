@@ -1,0 +1,21 @@
+# Local credentials and settings
+.env
+.env.*
+/.aws/
+/.codex/
+/.agents/
+
+# Python-generated files
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Local prototype data, checkpoints, and reconstructed exports
+/runtime/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
