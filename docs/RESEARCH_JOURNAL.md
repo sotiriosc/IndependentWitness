@@ -1,5 +1,13 @@
 # Research journal
 
+## 2026-12-02 · Task 005
+
+**Hypothesis.** An unpredictable, changing random color grid might provide a time reference for captured evidence. Once a grid is visible, anyone can reuse it. The experiment tested whether binding the existing witness checkpoint to an authority-selected active tick could prevent backdated submissions.
+
+**Observed.** On Python 3.10.12 with SQLite 3.37.2, `python3 -m unittest discover -s tests -v` passed all 54 tests, including the 41 prior tests. The CLI began with a checkpoint verified against 300 observations. A different commitment passed both the self-reported timestamp and copied-grid controls. Its submission to closed tick 1 was rejected, and the original tick 1 receipt remained valid only for the original checkpoint. The alternate received a tick 2 receipt. Tests showed that database rollback reopens the earlier tick and that a party with the HMAC key can authenticate a historical receipt absent from the issuance log.
+
+**Implementation decisions and limits.** One simulated authority binds the single checkpoint covering three ledgers. SQLite serializes advancement and receipt acceptance. Domain-separated HMAC covers receipts and state metadata with separate purposes. The real experiment used a random key held outside the repository and the authority database. Logical ticks carry no independent UTC guarantee. The protocol depends on key custody and protection against rollback, and it leaves origin time and input truth unresolved. [Protocol and experiment](TEMPORAL_REFERENCE.md)
+
 ## 2026-12-02 · Task 004
 
 **Observed.** On Python 3.10.12 with SQLite 3.37.2, `python3 -m unittest discover -s tests -v` ran 41 tests and all passed, including the 31 prior tests. In a separate CLI run, comparison found six discrepancies after mutation. After all three experimental sources were deleted, reconstruction recovered 100 records per ledger and comparison reported zero discrepancies. Tests checked all 300 recovered records against separately saved originals, including a noncanonical record and its timestamp spelling. They also checked manifest metadata, rejection of a fully rehashed witness against the original checkpoint, unchanged inputs, destination collision handling, and cleanup after simulated output failures.

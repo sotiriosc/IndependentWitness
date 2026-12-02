@@ -14,7 +14,11 @@ Implemented and approved after independent source review. The CLI compares curre
 
 ## Task 004 · Historical reconstruction
 
-Implemented and awaiting human review. All 41 tests passed. A separate CLI experiment found six discrepancies before source deletion, recovered 300 records from the verified witness, and found zero discrepancies in the recovered ledgers. The manifest preserves witness metadata, and recovery is limited to observed record content and witness order. [Research journal](RESEARCH_JOURNAL.md#2026-12-02--task-004)
+Implemented and approved after review. All 41 tests passed. A separate CLI experiment found six discrepancies before source deletion, recovered 300 records from the verified witness, and found zero discrepancies in the recovered ledgers. The manifest preserves witness metadata, and recovery is limited to observed record content and witness order. [Research journal](RESEARCH_JOURNAL.md#2026-12-02--task-004)
+
+## Task 005 · Random temporal reference field
+
+Implemented and awaiting human review. All 54 tests passed. The CLI compared timestamp claims, copied grids, and authenticated receipts using one authority and the existing witness checkpoint. The original historical receipt remained verifiable. The authority rejected new submissions for its closed tick, while tests demonstrated rollback and key-compromise failures. [Temporal reference experiment](TEMPORAL_REFERENCE.md)
 
 ## Subsequent research
 
@@ -23,7 +27,7 @@ Each topic requires a separately approved task with explicit trust assumptions a
 | Topic | Initial investigation |
 | --- | --- |
 | Independent time verification | Evaluate evidence for earliest and latest observation times and document uncertainty and reliance on time providers. |
-| Unpredictable time-bound states | Model when a freshness challenge becomes knowable, how long it is valid, and how a verifier detects replay. |
+| Unpredictable time-bound states | Build on Task 005 by modeling when a freshness challenge becomes knowable, how long it is valid, and what independently retained state can reveal rollback. |
 | Causal relationships | Represent explicit event dependencies and test which partial order can be reconstructed from observed records. |
 | Multiple witnesses | Compare diverging and overlapping observations, checkpoint exchange, and shared failure domains. |
 | Hardware isolation and administrative tamper resistance | Model privileged actions against source, witness, clock, and checkpoint storage, then evaluate what separately administered or isolated hardware changes. |
