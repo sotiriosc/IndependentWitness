@@ -1,5 +1,11 @@
 # Research journal
 
+## 2026-12-02 · Task 007
+
+**Observed.** All 83 tests passed on Python 3.10.12 with SQLite 3.37.2, including the 69 prior tests. Fourteen new tests exercised the local Unix socket service and its storage setup. A kernel peer UID mismatch rejected appends, malformed requests and responses failed closed, and the coordinator finalized and verified evidence without opening the archive file. Restart preserved the archive. Authority rollback and a simulated lost acknowledgement after a committed append both blocked inconsistent coordinator writes.
+
+**Implementation decisions and limits.** The service reuses the closure archive and exposes four size-bounded JSON operations. The client pins the custodian UID and rechecks chains against caller-supplied references. Socket binding required approval outside the workspace sandbox. The tests used separate processes under one UID. The distinct-account write-open probe was not executed, and the experiment makes no claim of administrative independence. Serial handling and whole-chain replies leave availability limits. [Protocol and deployment](ARCHIVE_CUSTODY.md)
+
 ## 2026-12-02 · Task 006
 
 **Observed.** All 69 tests passed on Python 3.10.12 with SQLite 3.37.2, including the 54 prior tests. A separate CLI run used the checkpoint from 300 verified observations. Its receipt was provisional before tick 1 closed and finalized afterward. Tests showed that an intact archive blocked coordinator writes after authority rollback, state removal, stale-row restoration, issuance-log replacement, and a simulated interruption between database commits. An HMAC-valid forgery failed archived membership, while the original finalized receipt verified with the authority database and key unavailable.

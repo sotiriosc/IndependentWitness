@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import sqlite3
 import sys
+from typing import Protocol
 
 from independent_witness import Checkpoint, canonical_json, read_only, unique_object
 from temporal_reference import (
@@ -102,6 +103,15 @@ class Closure:
         return closure
 
 
+def finalized_membership(chain: tuple[Closure, ...], receipt: Receipt, checkpoint: Checkpoint) -> bool:
+    return (
+        valid_tick(receipt.tick) and receipt.tick <= len(chain)
+        and type(receipt.protocol_version) is int
+        and receipt.checkpoint_commitment == checkpoint_commitment(checkpoint)
+        and receipt in chain[receipt.tick - 1].receipts
+    )
+
+
 class ClosureArchive:
     """Separate append-only store. Callers obtain references from its trusted custodian."""
 
@@ -190,24 +200,28 @@ class ClosureArchive:
                        (closure.tick, closure.payload(), new_head.digest))
             return new_head
 
-    def verify_finalized(self, receipt: Receipt, checkpoint: Checkpoint, reference: ArchiveHead) -> bool:
-        """Verify an exact receipt against a prefix pinned by a trusted external reference."""
+    def pinned_chain(self, reference: ArchiveHead) -> tuple[Closure, ...]:
+        """Return the verified prefix ending at an independently retained reference."""
         with self._transaction() as db:
             head, chain = self._chain(db, through=reference.tick)
             if head != reference:
                 raise AnchorError("archive prefix differs from independently retained reference")
-            return (
-                valid_tick(receipt.tick) and receipt.tick <= head.tick
-                and type(receipt.protocol_version) is int
-                and receipt.checkpoint_commitment == checkpoint_commitment(checkpoint)
-                and receipt in chain[receipt.tick - 1].receipts
-            )
+            return chain
+
+    def verify_finalized(self, receipt: Receipt, checkpoint: Checkpoint, reference: ArchiveHead) -> bool:
+        return finalized_membership(self.pinned_chain(reference), receipt, checkpoint)
+
+
+class ArchiveAccess(Protocol):
+    def current_chain(self, expected: ArchiveHead) -> tuple[Closure, ...]: ...
+
+    def append(self, closure: Closure, *, expected: ArchiveHead) -> ArchiveHead: ...
 
 
 class AnchoredAuthority:
     """Single authorized coordinator for the existing authority and independent archive."""
 
-    def __init__(self, authority: TemporalAuthority, archive: ClosureArchive):
+    def __init__(self, authority: TemporalAuthority, archive: ArchiveAccess):
         self.authority = authority
         self.archive = archive
 

@@ -22,7 +22,11 @@ Implemented and approved after independent source review. All 54 tests passed. T
 
 ## Task 006 · Independent state closure and rollback detection
 
-Implemented and awaiting human review. All 69 tests passed. An independently pinned archive preserved finalized receipt sets after authority rollback and key compromise. Interrupted progression blocked later writes. Active-state rollback, compromised archive custody, and false commitments accepted before closure remain demonstrated limits. [Independent state closure](STATE_ANCHOR.md)
+Implemented and approved after independent source review. All 69 tests passed. An independently pinned archive preserved finalized receipt sets after authority rollback and key compromise. Interrupted progression blocked later writes. Active-state rollback, compromised archive custody, and false commitments accepted before closure remain demonstrated limits. [Independent state closure](STATE_ANCHOR.md)
+
+## Task 007 · Independent archive custody
+
+Implemented and awaiting human review. All 83 tests passed. The existing coordinator can use the archive through a bounded Unix socket with kernel UID enforcement and independently retained references. Tests used separate processes under one account. The distinct-account filesystem permission test remains pending. [Archive custody and deployment](ARCHIVE_CUSTODY.md)
 
 ## Subsequent research
 
