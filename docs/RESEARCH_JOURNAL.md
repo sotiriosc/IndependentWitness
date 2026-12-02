@@ -1,5 +1,11 @@
 # Research journal
 
+## 2026-12-02 · Task 010
+
+**Locally observed.** All 122 tests passed on Python 3.10.12 with SQLite 3.37.2, including the 105 prior tests and 17 new tests. The CLI accepted genuine sequential transfers and rejected corroborated proposals with obsolete or fabricated prior balances, unauthorized account use, missing prior effects, and reused event identities. Of two concurrent 700-cent spends against 1,000 cents, one committed and the other was rejected. Independently recomputed commitments matched the stored history, and interruption after an insert left the previous state intact.
+
+**Negative controls and limits.** Trusting claimed resulting balances made the fabricated-prior rejection assertion fail. Bypassing the replay guard and SQLite uniqueness made the original transfer commit again after balances returned to their initial values. A validly linked rollback reopened replay when only genesis was pinned. The independently retained latest reference blocked the rolled-back write. A fabricated external non-event with authorized sources and balances matching retained state was accepted as a proposed transition. Initialization, source keys, independent reference retention, and external occurrence remain separate trust assumptions. [Protocol and experiment](STATE_VALIDATION.md)
+
 ## 2026-12-02 · Task 009
 
 **Locally observed.** All 105 tests passed on Python 3.10.12 with SQLite 3.37.2, including all 83 prior tests and 22 new tests. The standalone comparison found shared-upstream claims insufficient in all three cases. Authenticated agreement corroborated both the genuine and misstated transfers. Consequence validation detected that the 400-cent claim disagreed with the 250-cent debit and credit, while fully colluding sources still corroborated a false non-event. Negative controls bypassing authentication and consequence checks triggered the corresponding wrong-key and incorrect-debit assertions. No unexpected test failures were observed.

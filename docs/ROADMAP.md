@@ -34,7 +34,11 @@ Independently validated and approved. The reviewers exercised three Linux UIDs, 
 
 ## Task 009 · Input provenance and causal validation
 
-Implemented and awaiting human review. All 105 tests passed. The independent-domain agreement control accepted a misstated amount that the consequence checks exposed. Fully colluding sources still produced a corroborated false event. Evidence validation runs separately from the existing witness and receipt formats. [Input validation experiment](INPUT_VALIDATION.md)
+Implemented and approved after independent source review. All 105 tests passed. The independent-domain agreement control accepted a misstated amount that the consequence checks exposed. Fully colluding sources still produced a corroborated false event. Evidence validation runs separately from the existing witness and receipt formats. [Input validation experiment](INPUT_VALIDATION.md)
+
+## Task 010 · Historical state continuity
+
+Implemented and awaiting human review. All 122 tests passed. Retained account state and policy blocked obsolete and fabricated prior balances, unauthorized account use, duplicate event identities, and competing expenditures. A consistent false external event still gained local acceptance. The rollback experiment distinguished checking an independently retained head from checking local history alone. [State continuity experiment](STATE_VALIDATION.md)
 
 ## Subsequent research
 
@@ -44,6 +48,6 @@ Each topic requires a separately approved task with explicit trust assumptions a
 | --- | --- |
 | Independent time verification | Evaluate evidence for earliest and latest observation times and document uncertainty and reliance on time providers. |
 | Unpredictable time-bound states | Build on Task 005 by modeling when a freshness challenge becomes knowable, how long it is valid, and what independently retained state can reveal rollback. |
-| Causal relationships | Build on Task 009 by testing cross-event state continuity and which partial order can be reconstructed from independently observed records. |
+| Causal relationships | Build on Tasks 009 and 010 by testing which partial order can be reconstructed from independently observed records. |
 | Multiple witnesses | Compare diverging and overlapping observations, checkpoint exchange, and shared failure domains. |
 | Hardware isolation and administrative tamper resistance | Model privileged actions against source, witness, clock, and checkpoint storage, then evaluate what separately administered or isolated hardware changes. |
