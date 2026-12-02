@@ -54,8 +54,10 @@ class Closure:
     timestamp: str
     receipts: tuple[Receipt, ...]
     previous_digest: str
+    format_version = CLOSURE_VERSION
+    receipt_kind = Receipt
 
-    def __post_init__(self):
+    def _validate_header(self):
         if (
             not isinstance(self.session_id, str) or not self.session_id
             or not valid_tick(self.tick) or not is_digest(self.grid_fingerprint)
@@ -63,6 +65,9 @@ class Closure:
             or not is_digest(self.previous_digest) or not isinstance(self.receipts, tuple)
         ):
             raise AnchorError("invalid closure fields")
+
+    def __post_init__(self):
+        self._validate_header()
         last_commitment = ""
         for receipt in self.receipts:
             if (
@@ -79,7 +84,7 @@ class Closure:
 
     def payload(self) -> bytes:
         return canonical_json({
-            "version": CLOSURE_VERSION, "session_id": self.session_id, "tick": self.tick,
+            "version": self.format_version, "session_id": self.session_id, "tick": self.tick,
             "grid_fingerprint": self.grid_fingerprint, "timestamp": self.timestamp,
             "receipts": [asdict(receipt) for receipt in self.receipts],
             "receipt_count": len(self.receipts), "previous_digest": self.previous_digest,
@@ -94,7 +99,7 @@ class Closure:
             fields = json.loads(payload, object_pairs_hook=unique_object)
             fields.pop("version")
             fields.pop("receipt_count")
-            fields["receipts"] = tuple(Receipt(**record) for record in fields["receipts"])
+            fields["receipts"] = tuple(cls.receipt_kind(**record) for record in fields["receipts"])
             closure = cls(**fields)
         except (AttributeError, KeyError, TypeError, ValueError, RecursionError) as exc:
             raise AnchorError("invalid archived closure payload") from exc
@@ -115,12 +120,19 @@ def finalized_membership(chain: tuple[Closure, ...], receipt: Receipt, checkpoin
 class ClosureArchive:
     """Separate append-only store. Callers obtain references from its trusted custodian."""
 
+    storage_version = 0
+    closure_kind = Closure
+
     def __init__(self, path: Path):
         self.path = path
 
+    @staticmethod
+    def _genesis(session_id: str):
+        return ArchiveHead(session_id, 0, GENESIS)
+
     @classmethod
     def create(cls, path: Path, session_id: str) -> "ClosureArchive":
-        ArchiveHead(session_id, 0, GENESIS)
+        cls._genesis(session_id)
         path.touch(exist_ok=False, mode=0o600)
         with closing(sqlite3.connect(path)) as db, db:
             db.executescript("""
@@ -136,6 +148,8 @@ class ClosureArchive:
                 );
             """)
             db.execute("INSERT INTO archive VALUES (1, ?)", (session_id,))
+            if cls.storage_version:
+                db.execute(f"PRAGMA user_version={cls.storage_version}")
         return cls(path)
 
     @contextmanager
@@ -149,10 +163,13 @@ class ClosureArchive:
             yield db
 
     def _chain(self, db: sqlite3.Connection, through=None) -> tuple[ArchiveHead, tuple[Closure, ...]]:
+        version, = db.execute("PRAGMA user_version").fetchone()
+        if version != self.storage_version:
+            raise AnchorError("archive storage format differs from protocol")
         session = db.execute("SELECT session_id FROM archive WHERE singleton=1").fetchone()
         if session is None:
             raise AnchorError("archive has no session")
-        head = ArchiveHead(session[0], 0, GENESIS)
+        head = self._genesis(session[0])
         records = []
         query = "SELECT tick, payload, digest FROM closures"
         parameters = ()
@@ -160,7 +177,7 @@ class ClosureArchive:
             query += " WHERE tick <= ?"
             parameters = (through,)
         for tick, payload, digest in db.execute(query + " ORDER BY tick", parameters):
-            closure = Closure.read(payload)
+            closure = self.closure_kind.read(payload)
             if (
                 closure.session_id != head.session_id or closure.tick != tick
                 or tick != head.tick + 1 or closure.previous_digest != head.digest
@@ -185,6 +202,8 @@ class ClosureArchive:
             return chain
 
     def append(self, closure: Closure, *, expected: ArchiveHead) -> ArchiveHead:
+        if type(closure) is not self.closure_kind:
+            raise AnchorError("closure format differs from archive protocol")
         with self._transaction(write=True) as db:
             head, _ = self._chain(db)
             if head != expected:
@@ -220,6 +239,8 @@ class ArchiveAccess(Protocol):
 
 class AnchoredAuthority:
     """Single authorized coordinator for the existing authority and independent archive."""
+
+    closure_kind = Closure
 
     def __init__(self, authority: TemporalAuthority, archive: ArchiveAccess):
         self.authority = authority
@@ -279,8 +300,8 @@ class AnchoredAuthority:
     def advance(self, *, expected: ArchiveHead) -> Closure:
         with self.authority._transaction(write=True) as db:
             state = self._consistent(db, expected)
-            closure = Closure(state.session_id, state.tick, state.grid_fingerprint,
-                              state.timestamp, self._issued(db, state), expected.digest)
+            closure = self.closure_kind(state.session_id, state.tick, state.grid_fingerprint,
+                                        state.timestamp, self._issued(db, state), expected.digest)
             self.archive.append(closure, expected=expected)
             # A failure here leaves a committed closure and blocks further coordinator writes.
             self.authority._advance(db, state)

@@ -24,6 +24,7 @@ from state_validation import (
 
 
 VERSION = 1
+IDENTIFIED_FORMAT = 2
 DOMAIN = b"IndependentWitness/decision-history/v1/"
 SCHEMA = """
 BEGIN IMMEDIATE;
@@ -107,10 +108,26 @@ class AuditedHistory:
     decisions: tuple[RecordedDecision, ...]
 
 
+@dataclass(frozen=True)
+class HistorySnapshot:
+    policy_payload: bytes
+    key_confirmation: str
+    history_id: str | None
+    audit: AuditedHistory
+
+    @property
+    def policy_commitment(self) -> str:
+        return digest(b"policy", self.policy_payload)
+
+    @property
+    def format_version(self) -> int:
+        return VERSION if self.history_id is None else IDENTIFIED_FORMAT
+
+
 class History:
     """An in-memory scan of one SQLite snapshot or a fresh semantic replay."""
 
-    def __init__(self, policy_payload: bytes, key_confirmation: str):
+    def __init__(self, policy_payload: bytes, key_confirmation: str, history_id: str | None = None):
         policy = read_object(policy_payload)
         if (
             policy.keys() != {
@@ -128,8 +145,13 @@ class History:
             raise StateIntegrityError("initial state differs from policy commitment")
         self.policy_payload = policy_payload
         self.key_confirmation = key_confirmation
+        self.history_id = history_id
         self.policy_digest = digest(b"policy", policy_payload)
         root = digest(b"genesis", canonical_json([self.policy_digest, key_confirmation]))
+        if history_id is not None:
+            if not identifier(history_id):
+                raise StateIntegrityError("invalid decision history identity")
+            root = digest(b"identified-genesis", canonical_json([IDENTIFIED_FORMAT, history_id, root]))
         self.reference = DecisionReference(0, root)
         self.state = AcceptedState(StateReference(0, self.initial.digest), MappingProxyType({
             account.account_id: account.balance for account in self.initial.accounts
@@ -137,14 +159,17 @@ class History:
         self.events = {}
         self.decisions = []
 
-    def require_policy(self, policy: HistoricalPolicy) -> None:
-        if policy.payload() != self.policy_payload:
+    def require_policy(self, policy_payload: bytes, key_confirmation: str) -> None:
+        if policy_payload != self.policy_payload:
             raise ReplayError("supplied policy differs from retained policy")
-        if not hmac.compare_digest(policy.key_confirmation(), self.key_confirmation):
+        if not hmac.compare_digest(key_confirmation, self.key_confirmation):
             raise ReplayError("supplied historical keys differ from original keys")
 
     def audit(self) -> AuditedHistory:
         return AuditedHistory(self.reference, self.state, tuple(self.decisions))
+
+    def snapshot(self) -> HistorySnapshot:
+        return HistorySnapshot(self.policy_payload, self.key_confirmation, self.history_id, self.audit())
 
     def record(self, event: str, originals: tuple[bytes, ...], policy: HistoricalPolicy) -> bytes:
         if identifier(event):
@@ -244,19 +269,41 @@ class DecisionHistory:
         self.path = path
 
     @classmethod
-    def create(cls, path: Path, policy: HistoricalPolicy) -> "DecisionHistory":
+    def create(cls, path: Path, policy: HistoricalPolicy, *, history_id: str | None = None) -> "DecisionHistory":
+        if history_id is not None and not identifier(history_id):
+            raise ValueError("invalid decision history identity")
         path.touch(mode=0o600, exist_ok=False)
         with closing(sqlite3.connect(path)) as db, db:
             db.executescript(SCHEMA)
             db.execute("INSERT INTO policy VALUES (?, ?)", (policy.payload(), policy.key_confirmation()))
+            if history_id is not None:
+                db.execute("CREATE TABLE history_identity (identity TEXT NOT NULL)")
+                db.execute("INSERT INTO history_identity VALUES (?)", (history_id,))
+                db.execute(f"PRAGMA user_version={IDENTIFIED_FORMAT}")
         return cls(path)
 
-    def _read(self, db: sqlite3.Connection, expected: DecisionReference | None) -> History:
+    def _read(self, db: sqlite3.Connection, expected: DecisionReference | None, *, prefix=False) -> History:
+        version, = db.execute("PRAGMA user_version").fetchone()
+        history_id = None
+        if version == IDENTIFIED_FORMAT:
+            identities = db.execute("SELECT identity FROM history_identity").fetchall()
+            if len(identities) != 1 or not identifier(identities[0][0]):
+                raise StateIntegrityError("expected one valid decision history identity")
+            history_id = identities[0][0]
+        elif version != 0:
+            raise StateIntegrityError("unsupported decision history format")
         rows = db.execute("SELECT payload, key_confirmation FROM policy").fetchall()
         if len(rows) != 1:
             raise StateIntegrityError("expected one retained policy")
-        history = History(*rows[0])
-        for sequence, raw, stored in db.execute("SELECT * FROM decisions ORDER BY sequence"):
+        history = History(*rows[0], history_id)
+        query = "SELECT sequence, payload, digest FROM decisions"
+        parameters = ()
+        if prefix:
+            if expected is None:
+                raise ValueError("a retained head is required to select a prefix")
+            query += " WHERE sequence <= ?"
+            parameters = (expected.sequence,)
+        for sequence, raw, stored in db.execute(query + " ORDER BY sequence", parameters):
             try:
                 reference = DecisionReference(sequence, stored)
             except ValueError as exc:
@@ -278,7 +325,7 @@ class DecisionHistory:
         with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=rw", uri=True)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             history = self._read(db, expected)
-            history.require_policy(policy)
+            history.require_policy(policy.payload(), policy.key_confirmation())
             raw = history.record(event, originals, policy)
             entry = RecordedDecision(DecisionReference(history.reference.sequence + 1,
                                                        digest(b"decision", raw)), raw)
@@ -287,24 +334,28 @@ class DecisionHistory:
         return entry
 
     def verify_structure(self, expected: DecisionReference | None) -> AuditedHistory:
+        return self.read_snapshot(expected).audit
+
+    def read_snapshot(self, expected: DecisionReference | None, *, prefix=False) -> HistorySnapshot:
         with closing(read_only(self.path)) as db:
             db.execute("BEGIN")
-            return self._read(db, expected).audit()
+            return self._read(db, expected, prefix=prefix).snapshot()
 
     def replay(self, policy: HistoricalPolicy, *, expected: DecisionReference | None) -> AuditedHistory:
-        with closing(read_only(self.path)) as db:
-            db.execute("BEGIN")
-            stored = self._read(db, expected)
-        stored.require_policy(policy)
-        replayed = History(policy.payload(), policy.key_confirmation())
-        for entry in stored.decisions:
-            record = entry.read()
-            computed = replayed.record(record["requested_event"], original_bytes(record), policy)
-            if computed != entry.payload:
-                raise ReplayError(f"semantic replay disagrees at submission {entry.reference.sequence}")
-            replayed.add(RecordedDecision(DecisionReference(replayed.reference.sequence + 1,
-                                                           digest(b"decision", computed)), computed))
-        return replayed.audit()
+        return replay_snapshot(self.read_snapshot(expected), policy)
+
+
+def replay_snapshot(snapshot: HistorySnapshot, policy: HistoricalPolicy) -> AuditedHistory:
+    replayed = History(policy.payload(), policy.key_confirmation(), snapshot.history_id)
+    replayed.require_policy(snapshot.policy_payload, snapshot.key_confirmation)
+    for entry in snapshot.audit.decisions:
+        record = entry.read()
+        computed = replayed.record(record["requested_event"], original_bytes(record), policy)
+        if computed != entry.payload:
+            raise ReplayError(f"semantic replay disagrees at submission {entry.reference.sequence}")
+        replayed.add(RecordedDecision(DecisionReference(replayed.reference.sequence + 1,
+                                                       digest(b"decision", computed)), computed))
+    return replayed.audit()
 
 
 def experiment(directory: Path) -> dict:

@@ -38,4 +38,4 @@ All 138 tests passed, including the 122 prior tests and 16 new tests. The advers
 
 An older intact prefix still replays successfully without the latest reference. Retain the authentic latest reference outside the history's rollback domain. The preserved chain and reproduced decisions establish local processing under the supplied assumptions. Consistent false evidence can survive both. Source-key custody, initialization, policy integrity, reference custody, and external occurrence remain distinct trust questions. Physical time remains unresolved.
 
-This history has its own format and commitment. The existing witness checkpoints, temporal receipts, and closure archive do not cover it.
+This history has its own format and commitment. The original witness checkpoints and version 1 closure archive cover the original witness format. A separate typed protocol can anchor newly initialized identified histories. [Temporal anchoring of decision history](DECISION_ANCHOR.md)

@@ -1,5 +1,11 @@
 # Research journal
 
+## 2026-12-02 · Task 012
+
+**Locally observed.** All 156 tests passed on Python 3.10.12 with SQLite 3.37.2, including the 138 prior tests and 18 new tests. The CLI finalized a typed receipt for a three-submission decision history. After deleting the disposable source, operational, and authority databases, verification reproduced two acceptances and one rejection, recovered both malformed inputs, and reconstructed balances of 700 and 400 cents. The last accepted claim was absent from the synthetic external journal. The focused tests rejected a key-forged receipt, another history, changed evidence and findings, a fully rehashed alternate history, and rollback. Finalized membership was valid for a commitment to incorrect recorded findings, and semantic replay rejected it. Both bypass controls triggered the corresponding rejection assertions.
+
+**Implementation decisions and limits.** The identified history format binds a separate identity at genesis. The typed authority and closure archive use separate formats and reuse existing consistency and progression checks. Verification replays the immutable decision prefix authenticated by the receipt. Custody of the original evidence, trusted policy and source keys, expected identity, and an authentic independent reference remain necessary. Commit, receipt issuance, and closure are separate steps. Separate-account deployment and independent physical time remain unverified. [Protocol and recovery](DECISION_ANCHOR.md)
+
 ## 2026-12-02 · Task 011
 
 **Locally observed.** All 138 tests passed on Python 3.10.12 with SQLite 3.37.2, including 122 prior tests and 16 new tests. The standalone demo removed the source and operational databases and reproduced four decisions from the preserved history. Replay recovered both malformed inputs byte-for-byte and reconstructed two accepted transitions with balances of 700 and 400 cents. The last accepted transfer did not occur in the independent synthetic external journal. Structural verification accepted rehashed findings or balances under a counterfeit reference. Semantic replay rejected the discrepancies. A negative control substituting structural verification for replay triggered the expected rejection assertion.

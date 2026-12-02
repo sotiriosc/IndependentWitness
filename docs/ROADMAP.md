@@ -42,7 +42,11 @@ Implemented and approved after independent source review. All 122 tests passed l
 
 ## Task 011 · Durable evidence and decision replay
 
-Implemented and awaiting human review. All 138 tests passed. A separate history stores original evidence, policy provenance, decisions, and accepted state links. A CLI run independently reproduced decisions after removing the source and operational databases. Semantic replay detected altered results that passed structural checks under a counterfeit reference. Temporal anchoring of this history remains outside the experiment. [Durable evidence and replay](DECISION_HISTORY.md)
+Implemented and approved after independent source review. All 138 tests passed locally. A separate history stores original evidence, policy provenance, decisions, and accepted state links. A CLI run independently reproduced decisions after removing the source and operational databases. Semantic replay detected altered results that passed structural checks under a counterfeit reference. [Durable evidence and replay](DECISION_HISTORY.md)
+
+## Task 012 · Temporal anchoring of decision history
+
+Implemented and awaiting human review. All 156 tests passed. A separate typed receipt and closure bind an identified decision history to a reference state. Finalized receipt membership, structural integrity, semantic replay, and external truth are reported separately. The CLI reconstructed accepted balances after removal of disposable operational stores. Separate-account deployment of the typed protocol remains pending. [Temporal anchoring experiment](DECISION_ANCHOR.md)
 
 ## Subsequent research
 

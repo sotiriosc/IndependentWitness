@@ -19,7 +19,7 @@ PROTOCOL_VERSION = 1
 GRID_BYTES = 8 * 8 * 3
 DOMAIN = b"IndependentWitness/temporal-reference/v1/"
 MAX_TICK = 2**63 - 1
-SCHEMA = """
+REFERENCE_SCHEMA = """
 BEGIN IMMEDIATE;
 CREATE TABLE authority (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -35,6 +35,8 @@ CREATE TABLE states (
     tag TEXT NOT NULL
 );
 CREATE UNIQUE INDEX one_active_state ON states(status) WHERE status = 'active';
+"""
+SCHEMA = REFERENCE_SCHEMA + """
 CREATE TABLE receipts (
     tick INTEGER NOT NULL REFERENCES states(tick),
     checkpoint_commitment TEXT NOT NULL,
@@ -92,6 +94,9 @@ class Receipt:
 class TemporalAuthority:
     """One authority session, backed by a separate SQLite database and caller-held key."""
 
+    storage_version = 0
+    schema = SCHEMA
+
     def __init__(
         self, path: Path, key: bytes, *, create=False, random_bytes=None,
         clock=utc_now,
@@ -107,10 +112,12 @@ class TemporalAuthority:
             state = self._new_state(1)
             path.touch(exist_ok=False, mode=0o600)
             with closing(self._writer()) as db, db:
-                db.executescript(SCHEMA)
+                db.executescript(self.schema)
                 db.execute("INSERT INTO authority VALUES (1, ?, ?)",
                            (self.session_id, self._key_check(self.session_id)))
                 self._insert_state(db, state)
+                if self.storage_version:
+                    db.execute(f"PRAGMA user_version={self.storage_version}")
         else:
             with closing(read_only(path)) as db:
                 self._session_id = self._load_session(db)
@@ -126,6 +133,9 @@ class TemporalAuthority:
         return self._mac(b"session", {"session_id": session_id})
 
     def _load_session(self, db: sqlite3.Connection) -> str:
+        version, = db.execute("PRAGMA user_version").fetchone()
+        if version != self.storage_version:
+            raise ValueError("authority storage format differs from protocol")
         row = db.execute("SELECT session_id, key_check FROM authority WHERE singleton=1").fetchone()
         if row is None or not isinstance(row[0], str) or not tag_matches(row[1], self._key_check(row[0])):
             raise ValueError("authority session or key does not match")
