@@ -1,5 +1,15 @@
 # Research journal
 
+## 2026-12-02 · Task 009
+
+**Locally observed.** All 105 tests passed on Python 3.10.12 with SQLite 3.37.2, including all 83 prior tests and 22 new tests. The standalone comparison found shared-upstream claims insufficient in all three cases. Authenticated agreement corroborated both the genuine and misstated transfers. Consequence validation detected that the 400-cent claim disagreed with the 250-cent debit and credit, while fully colluding sources still corroborated a false non-event. Negative controls bypassing authentication and consequence checks triggered the corresponding wrong-key and incorrect-debit assertions. No unexpected test failures were observed.
+
+**Trust boundary.** The independent synthetic journal scored results after validation. The validator saw only signed claims and the configured registry, where independence remains an assumption. Original bytes, including invalid inputs, remain available beside the findings. Digests bind referenced claims, and balances support consistency checks. Neither establishes physical time or input truth. [Protocol and experimental results](INPUT_VALIDATION.md)
+
+## Task 008 · Independent validation reported by the project owner
+
+The supplied independent review covered commit `f04c81155fab8684a54e67d4692c4d518a7103ee`. It reported 83 passing regression tests, three actual Linux UIDs, 31 permission probes returning `EACCES`, rejection of an unauthorized third-identity append, and verification of all 300 witness observations. The custody test failed in both negative controls, one with weakened archive permissions and one with append authorization disabled. Privileged administrator resistance remains unproven. These are independently reported results. The Task 008 entry below describes the earlier local run.
+
 ## 2026-12-02 · Task 008
 
 **Observed.** All 83 existing tests passed on Python 3.10.12 with SQLite 3.37.2. The suite demonstrated same-UID socket operation and rejection of a peer whose real kernel UID differed from the configured append UID. It observed the private archive directory, database, and socket modes. A separate single-UID SQLite check created real rollback journal, WAL, and SHM files. The available unprivileged user namespace still mapped one UID and one GID, and switching to a second unprivileged identity failed.

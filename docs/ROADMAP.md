@@ -30,7 +30,11 @@ Implemented and approved after independent source review. All 83 tests passed. T
 
 ## Task 008 · Verify independent custody boundaries
 
-All 83 existing tests passed. A disposable-environment harness is ready for review. The available namespace mapped only one UID and one GID, so the distinct-account permission probes remain unexecuted. The custodian confirms and distributes the latest authentic reference for independent retention. [Results and harness instructions](CUSTODY_BOUNDARY_VALIDATION.md)
+Independently validated and approved. The reviewers exercised three Linux UIDs, observed 31 permission denials, and detected deliberately weakened permissions and append authorization. The local Task 008 run exercised one UID. The custodian confirms and distributes the latest authentic reference for independent retention. [Research journal](RESEARCH_JOURNAL.md#task-008--independent-validation-reported-by-the-project-owner)
+
+## Task 009 · Input provenance and causal validation
+
+Implemented and awaiting human review. All 105 tests passed. The independent-domain agreement control accepted a misstated amount that the consequence checks exposed. Fully colluding sources still produced a corroborated false event. Evidence validation runs separately from the existing witness and receipt formats. [Input validation experiment](INPUT_VALIDATION.md)
 
 ## Subsequent research
 
@@ -40,6 +44,6 @@ Each topic requires a separately approved task with explicit trust assumptions a
 | --- | --- |
 | Independent time verification | Evaluate evidence for earliest and latest observation times and document uncertainty and reliance on time providers. |
 | Unpredictable time-bound states | Build on Task 005 by modeling when a freshness challenge becomes knowable, how long it is valid, and what independently retained state can reveal rollback. |
-| Causal relationships | Represent explicit event dependencies and test which partial order can be reconstructed from observed records. |
+| Causal relationships | Build on Task 009 by testing cross-event state continuity and which partial order can be reconstructed from independently observed records. |
 | Multiple witnesses | Compare diverging and overlapping observations, checkpoint exchange, and shared failure domains. |
 | Hardware isolation and administrative tamper resistance | Model privileged actions against source, witness, clock, and checkpoint storage, then evaluate what separately administered or isolated hardware changes. |
